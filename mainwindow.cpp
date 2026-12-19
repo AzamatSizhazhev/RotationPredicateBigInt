@@ -4,9 +4,18 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGridLayout>
-#include <QFormLayout>
 #include <QMessageBox>
 #include <cmath>
+
+struct ScaledNumber {
+    BigInteger num;
+    int scale = 0;
+};
+
+static bool parseScaled(const QString &text, ScaledNumber &out)
+{
+    return BigInteger::parseScaled(text.toStdString(), out.num, out.scale);
+}
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -22,20 +31,20 @@ MainWindow::MainWindow(QWidget *parent)
     grid->addWidget(new QLabel("y", this), 0, 2);
 
     grid->addWidget(new QLabel("A", this), 1, 0);
-    editAx = new QLineEdit("1", this);
-    editAy = new QLineEdit("1", this);
+    editAx = new QLineEdit("0", this);
+    editAy = new QLineEdit("0", this);
     grid->addWidget(editAx, 1, 1);
     grid->addWidget(editAy, 1, 2);
 
     grid->addWidget(new QLabel("B", this), 2, 0);
-    editBx = new QLineEdit("2", this);
-    editBy = new QLineEdit("2", this);
+    editBx = new QLineEdit("10", this);
+    editBy = new QLineEdit("0", this);
     grid->addWidget(editBx, 2, 1);
     grid->addWidget(editBy, 2, 2);
 
     grid->addWidget(new QLabel("P", this), 3, 0);
-    editPx = new QLineEdit("1", this);
-    editPy = new QLineEdit("1000000000000000000000000000000000000000000000000000000000000000000001", this);
+    editPx = new QLineEdit("5", this);
+    editPy = new QLineEdit("5", this);
     grid->addWidget(editPx, 3, 1);
     grid->addWidget(editPy, 3, 2);
 
@@ -62,6 +71,8 @@ MainWindow::MainWindow(QWidget *parent)
     mainLayout->addWidget(labelResult);
 
     setCentralWidget(central);
+
+    setFixedSize(1000, 420);
 
     connect(btnCalc, &QPushButton::clicked, this, &MainWindow::calculate);
     connect(btnAlmost, &QPushButton::clicked, this, &MainWindow::loadAlmostOnLine);
@@ -96,19 +107,38 @@ bool MainWindow::parsePoint(QLineEdit *ex, QLineEdit *ey, BigInteger &x, BigInte
 
 void MainWindow::calculate()
 {
-    BigInteger ax, ay, bx, by, px, py;
+    ScaledNumber ax, ay, bx, by, px, py;
     QString err;
-    if (!parsePoint(editAx, editAy, ax, ay, err) ||
-        !parsePoint(editBx, editBy, bx, by, err) ||
-        !parsePoint(editPx, editPy, px, py, err)) {
+    auto readPoint = [&](QLineEdit *ex, QLineEdit *ey, ScaledNumber &x, ScaledNumber &y) -> bool {
+        if (!parseScaled(ex->text(), x)) { err = "Некорректная координата X"; return false; }
+        if (!parseScaled(ey->text(), y)) { err = "Некорректная координата Y"; return false; }
+        return true;
+    };
+
+    if (!readPoint(editAx, editAy, ax, ay) ||
+        !readPoint(editBx, editBy, bx, by) ||
+        !readPoint(editPx, editPy, px, py)) {
         labelResult->setText("Ошибка ввода: " + err);
         return;
     }
 
-    BigInteger bax = bx - ax;
-    BigInteger bay = by - ay;
-    BigInteger pax = px - ax;
-    BigInteger pay = py - ay;
+    int maxScale = std::max({ax.scale, ay.scale, bx.scale, by.scale, px.scale, py.scale});
+
+    auto scaleUp = [&](const ScaledNumber &n) -> BigInteger {
+        return n.num * BigInteger().pow10(maxScale - n.scale);
+    };
+
+    BigInteger A_x = scaleUp(ax);
+    BigInteger A_y = scaleUp(ay);
+    BigInteger B_x = scaleUp(bx);
+    BigInteger B_y = scaleUp(by);
+    BigInteger P_x = scaleUp(px);
+    BigInteger P_y = scaleUp(py);
+
+    BigInteger bax = B_x - A_x;
+    BigInteger bay = B_y - A_y;
+    BigInteger pax = P_x - A_x;
+    BigInteger pay = P_y - A_y;
 
     BigInteger cross = bax * pay - bay * pax;
 
@@ -117,7 +147,8 @@ void MainWindow::calculate()
     else if (cross.isNegative()) exactAns = "-1 (справа)";
     else exactAns = "1 (слева)";
 
-    auto toDouble = [](const std::string &s) {
+    auto toDouble = [](std::string s) {
+        for (char &c : s) if (c == ',') c = '.';
         try { return std::stod(s); } catch (...) { return std::nan(""); }
     };
 
@@ -146,18 +177,18 @@ void MainWindow::calculate()
 
 void MainWindow::loadAlmostOnLine()
 {
-    editAx->setText("1");
-    editAy->setText("1");
-    editBx->setText("2");
-    editBy->setText("2");
-    editPx->setText("1");
-    editPy->setText("1000000000000000000000000000000000000000000000000000000000000000000001");
+    editAx->setText("0");
+    editAy->setText("0");
+    editBx->setText("1");
+    editBy->setText("1");
+    editPx->setText("0");
+    editPy->setText("0.00000000000000000001");
     calculate();
 }
 
 void MainWindow::loadHugeNumbers()
 {
-    QString big1 = "10000000000000000000000000000000000000000000000000000000000000000000000000001";
+    QString big1 = "1" + QString(350, '0');
     editAx->setText("0");
     editAy->setText("0");
     editBx->setText(big1);

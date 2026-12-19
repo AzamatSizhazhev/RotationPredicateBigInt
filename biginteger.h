@@ -25,7 +25,10 @@ public:
     bool operator<(const BigInteger &other) const;
     bool operator>(const BigInteger &other) const;
 
+    static bool parseScaled(const std::string &input, BigInteger &outNum, int &outScale);
     static bool parseDecimal(const std::string &input, BigInteger &out);
+
+    BigInteger pow10(int n) const;
 
 private:
     bool neg = false;

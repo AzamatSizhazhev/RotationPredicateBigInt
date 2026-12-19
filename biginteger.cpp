@@ -152,7 +152,15 @@ bool BigInteger::operator<(const BigInteger &other) const
 
 bool BigInteger::operator>(const BigInteger &other) const { return other < *this; }
 
-bool BigInteger::parseDecimal(const std::string &input, BigInteger &out)
+BigInteger BigInteger::pow10(int n) const
+{
+    BigInteger r(1);
+    BigInteger ten(10);
+    for (int i = 0; i < n; ++i) r = r * ten;
+    return r;
+}
+
+bool BigInteger::parseScaled(const std::string &input, BigInteger &outNum, int &outScale)
 {
     std::string s;
     for (char ch : input) {
@@ -199,28 +207,44 @@ bool BigInteger::parseDecimal(const std::string &input, BigInteger &out)
         for (; pos < s.size(); ++pos) {
             if (!std::isdigit(static_cast<unsigned char>(s[pos]))) return false;
             exp10 = exp10 * 10 + (s[pos] - '0');
-            if (exp10 > 100000) return false;
+            if (exp10 > 10000) return false;
         }
         if (expNeg) exp10 = -exp10;
     }
 
     long long shift = exp10 - fracDigits;
-    if (shift < 0) {
-        for (long long i = 0; i < -shift; ++i) {
-            if (mantissa.empty()) return false;
-            if (mantissa.back() != '0') return false;
-            mantissa.pop_back();
-        }
-    } else {
+    if (shift >= 0) {
         for (long long i = 0; i < shift; ++i) mantissa.push_back('0');
+        outScale = 0;
+    } else {
+        outScale = static_cast<int>(-shift);
     }
 
     if (mantissa.empty()) mantissa = "0";
 
-    out.digits.clear();
+    outNum.digits.clear();
     for (auto it = mantissa.rbegin(); it != mantissa.rend(); ++it)
-        out.digits.push_back(*it - '0');
-    out.neg = neg;
-    out.trim();
+        outNum.digits.push_back(*it - '0');
+    outNum.neg = neg;
+    outNum.trim();
     return true;
+}
+
+bool BigInteger::parseDecimal(const std::string &input, BigInteger &out)
+{
+    BigInteger num;
+    int scale = 0;
+    if (!parseScaled(input, num, scale)) return false;
+    if (scale == 0) {
+        out = num;
+        return true;
+    }
+    std::string s = num.toString();
+    for (int i = 0; i < scale; ++i) {
+        if (s.empty()) return false;
+        if (s.back() != '0') return false;
+        s.pop_back();
+    }
+    if (s.empty()) s = "0";
+    return parseDecimal(s, out);
 }
