@@ -11,6 +11,8 @@ qt_add_executable(RotationPredicateBigInt
     mainwindow.cpp
     mainwindow.h
     mainwindow.ui
+    biginteger.h
+    biginteger.cpp
 )
 
 target_link_libraries(RotationPredicateBigInt
